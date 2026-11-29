@@ -71,10 +71,16 @@ class _AuthScreenState extends State<AuthScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Icon(
-                          Icons.explore,
-                          color: context.colors.primary,
-                          size: 42,
+                        Center(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.asset(
+                              'assets/branding/trify-avatar-concept-04.png',
+                              width: 42,
+                              height: 42,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 16),
                         Text(
@@ -191,17 +197,6 @@ class _AuthScreenState extends State<AuthScreen> {
                                 : 'Создать аккаунт',
                           ),
                         ),
-                        if (!_registering) ...[
-                          const Divider(height: 32),
-                          Text(
-                            'Демо-доступ: alina@trify.local · пароль trify123',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: context.colors.muted,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   ),

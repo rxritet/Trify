@@ -20,22 +20,7 @@ class UserRepository {
         email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
         created_at TEXT NOT NULL)'''),
     );
-    final repository = UserRepository._(database);
-    await repository._seedDemoUser();
-    return repository;
-  }
-
-  Future<void> _seedDemoUser() async {
-    if (Sqflite.firstIntValue(
-          await _database.rawQuery('SELECT COUNT(*) FROM users'),
-        ) ==
-        0) {
-      await register(
-        name: 'Алина Сейтова',
-        email: 'alina@trify.local',
-        password: 'trify123',
-      );
-    }
+    return UserRepository._(database);
   }
 
   Future<AppUser?> signIn({
@@ -68,6 +53,30 @@ class UserRepository {
         'SELECT id, name, email, created_at FROM users WHERE id = ?',
         [id],
       );
+      return AppUser.fromMap(rows.single);
+    } on DatabaseException catch (error) {
+      if (error.isUniqueConstraintError()) {
+        throw const EmailAlreadyRegisteredException();
+      }
+      rethrow;
+    }
+  }
+
+  Future<AppUser> updateProfile(int id, String name, String email) async {
+    try {
+      await _database.update(
+        'users',
+        {'name': name.trim(), 'email': email.trim().toLowerCase()},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      final rows = await _database.query(
+        'users',
+        columns: ['id', 'name', 'email', 'created_at'],
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (rows.isEmpty) throw StateError('Пользователь не найден');
       return AppUser.fromMap(rows.single);
     } on DatabaseException catch (error) {
       if (error.isUniqueConstraintError()) {

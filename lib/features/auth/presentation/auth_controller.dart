@@ -102,6 +102,35 @@ class AuthController extends ChangeNotifier {
     );
   }
 
+  Future<String?> updateProfile(String name, String email) async {
+    final current = _user;
+    if (current == null) return 'Войди в аккаунт.';
+    _setLoading(true);
+    try {
+      if (current.firebaseUid != null) {
+        final firebaseUser = FirebaseAuth.instance.currentUser;
+        if (firebaseUser == null || firebaseUser.uid != current.firebaseUid) {
+          return 'Сессия истекла. Войди снова.';
+        }
+        await firebaseUser.updateDisplayName(name.trim());
+        _user = AppUser.fromGoogle(
+          uid: firebaseUser.uid,
+          email: current.email,
+          displayName: name.trim(),
+        );
+      } else {
+        _user = await _repository.updateProfile(current.id, name, email);
+      }
+      return null;
+    } on EmailAlreadyRegisteredException {
+      return 'Этот email уже зарегистрирован.';
+    } catch (_) {
+      return 'Не удалось сохранить профиль. Попробуй ещё раз.';
+    } finally {
+      _setLoading(false);
+    }
+  }
+
   Future<void> signOut() async {
     if (Firebase.apps.isNotEmpty) {
       if (!kIsWeb && FirebaseAuth.instance.currentUser != null) {

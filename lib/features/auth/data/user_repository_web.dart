@@ -12,15 +12,7 @@ class UserRepository {
   static const _key = 'trify_local_users';
 
   static Future<UserRepository> open() async {
-    final repository = UserRepository._(SharedPreferencesAsync());
-    if ((await repository._read()).isEmpty) {
-      await repository.register(
-        name: 'Алина Сейтова',
-        email: 'alina@trify.local',
-        password: 'trify123',
-      );
-    }
-    return repository;
+    return UserRepository._(SharedPreferencesAsync());
   }
 
   Future<AppUser?> signIn({
@@ -63,6 +55,22 @@ class UserRepository {
     return (jsonDecode(raw) as List)
         .map((item) => Map<String, Object?>.from(item as Map))
         .toList();
+  }
+
+  Future<AppUser> updateProfile(int id, String name, String email) async {
+    final users = await _read();
+    final normalizedEmail = email.trim().toLowerCase();
+    if (users.any(
+      (user) => user['id'] != id && user['email'] == normalizedEmail,
+    )) {
+      throw const EmailAlreadyRegisteredException();
+    }
+    final index = users.indexWhere((user) => user['id'] == id);
+    if (index == -1) throw StateError('Пользователь не найден');
+    users[index]['name'] = name.trim();
+    users[index]['email'] = normalizedEmail;
+    await _preferences.setString(_key, jsonEncode(users));
+    return AppUser.fromMap(users[index]);
   }
 
   static String _hash(String value) =>
