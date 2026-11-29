@@ -15,7 +15,7 @@ main.dart
 1. `main.dart` инициализирует Firebase, восстанавливает сессию и открывает `PlannerState`.
 2. `PlannerState` управляет состоянием поездок, заметок и избранного.
 3. `PlannerRepository` сохраняет локальную копию данных; после Google-входа `CloudPlannerStore` синхронизирует снимок с приватным документом Firestore.
-4. `PlacesController` получает данные через `PlacesRepository`; рабочая реализация обращается к Wikimedia REST API.
+4. `PlacesController` получает данные через `PlacesRepository`; рабочая реализация обращается к MediaWiki Action API и подгружает страницы результатов.
 
 ## Платформенные границы
 

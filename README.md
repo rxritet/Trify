@@ -20,9 +20,9 @@ Trify — учебное Flutter-приложение для планирова�
 - Локальная регистрация и вход: SQLite на Android, `shared_preferences` в web.
 - Google-вход через Firebase: web и Android.
 - Приватная синхронизация планировщика в Cloud Firestore для Google-пользователей и локальная резервная копия.
-- Создание поездок, дни маршрута, заметки, избранное и восстановление сохранённых данных.
-- Поиск мест через русскоязычный Wikimedia REST API.
-- 19 автоматизированных Flutter-тестов успешно выполнены 17 октября 2026 года.
+- Создание поездок, дни маршрута, заметки к местам, итоги путешествия, фотоальбом и восстановление сохранённых данных.
+- Поиск мест через MediaWiki Action API с постраничной загрузкой.
+- Автоматизированные проверки Flutter покрывают маршруты, сохранение данных и интерфейс на разных размерах экрана.
 
 ## Платформы
 
@@ -75,7 +75,7 @@ flutter run -d chrome
 | Состояние | `ChangeNotifier`, `InheritedNotifier` |
 | Локальные данные | `sqflite` на Android, `shared_preferences` в web |
 | Облачные данные и вход | Firebase Authentication, Cloud Firestore, Google Sign-In |
-| Поиск мест | `http`, Wikimedia REST API |
+| Поиск мест | `http`, MediaWiki Action API |
 | Тесты | `flutter_test` |
 
 ## Структура
