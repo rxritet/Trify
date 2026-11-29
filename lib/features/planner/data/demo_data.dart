@@ -3,6 +3,8 @@ import '../domain/travel_models.dart';
 const demoPlaces = [
   Place(
     id: 'lake',
+    latitude: 43.051437,
+    longitude: 76.984917,
     name: 'Большое Алматинское озеро',
     region: 'Алматы',
     category: 'Природа',
@@ -12,6 +14,8 @@ const demoPlaces = [
   ),
   Place(
     id: 'canyon',
+    latitude: 43.353167,
+    longitude: 79.071444,
     name: 'Чарынский каньон',
     region: 'Алматинская область',
     category: 'Приключения',

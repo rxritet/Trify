@@ -7,15 +7,24 @@ class Place {
     required this.image,
     required this.description,
     required this.duration,
+    this.latitude,
+    this.longitude,
   });
   final String id, name, region, category, image, description, duration;
+  final double? latitude, longitude;
 }
 
 class Visit {
-  const Visit({required this.place, required this.day, this.time = '10:00'});
+  const Visit({
+    required this.place,
+    required this.day,
+    this.time = '10:00',
+    this.note = '',
+  });
   final Place place;
   final int day;
   final String time;
+  final String note;
 }
 
 class Trip {
@@ -28,11 +37,13 @@ class Trip {
     required this.image,
     List<Visit>? visits,
     this.notes = '',
+    this.summary = '',
   }) : visits = visits ?? [];
   final String id, title, destination, image;
   final DateTime start, end;
   final List<Visit> visits;
   String notes;
+  String summary;
   int get days =>
       DateTime.utc(
         end.year,

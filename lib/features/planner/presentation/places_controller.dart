@@ -14,11 +14,17 @@ class PlacesController extends ChangeNotifier {
   PlacesLoadState status = PlacesLoadState.initial;
   String query = '';
   String? errorMessage;
+  String? loadMoreError;
+  bool isLoadingMore = false;
+  int? nextOffset;
   int _requestId = 0;
 
   Future<void> search(String value) async {
     query = value.trim();
     final request = ++_requestId;
+    nextOffset = null;
+    loadMoreError = null;
+    isLoadingMore = false;
     if (query.isEmpty) {
       places = demoPlaces;
       status = PlacesLoadState.initial;
@@ -30,10 +36,14 @@ class PlacesController extends ChangeNotifier {
     errorMessage = null;
     notifyListeners();
     try {
-      final found = await _repository.search(query);
+      final repository = _repository;
+      final page = repository is PagedPlacesRepository
+          ? await repository.searchPage(query)
+          : PlacesPage(await repository.search(query), null);
       if (request != _requestId) return;
-      places = found;
-      status = found.isEmpty ? PlacesLoadState.empty : PlacesLoadState.success;
+      places = page.places;
+      nextOffset = page.nextOffset;
+      status = places.isEmpty ? PlacesLoadState.empty : PlacesLoadState.success;
     } on Exception catch (error) {
       if (request != _requestId) return;
       places = const [];
@@ -41,6 +51,38 @@ class PlacesController extends ChangeNotifier {
       errorMessage = error.toString().replaceFirst('Exception: ', '');
     }
     notifyListeners();
+  }
+
+  Future<void> loadMore() async {
+    final repository = _repository;
+    final offset = nextOffset;
+    if (repository is! PagedPlacesRepository ||
+        offset == null ||
+        isLoadingMore) {
+      return;
+    }
+    final request = _requestId;
+    isLoadingMore = true;
+    loadMoreError = null;
+    notifyListeners();
+    try {
+      final page = await repository.searchPage(query, offset: offset);
+      if (request != _requestId) return;
+      final known = places.map((place) => place.id).toSet();
+      places = [
+        ...places,
+        ...page.places.where((place) => known.add(place.id)),
+      ];
+      nextOffset = page.nextOffset == offset ? null : page.nextOffset;
+    } on Exception catch (_) {
+      if (request != _requestId) return;
+      loadMoreError = 'Не удалось загрузить следующие места.';
+    } finally {
+      if (request == _requestId) {
+        isLoadingMore = false;
+        notifyListeners();
+      }
+    }
   }
 }
 
