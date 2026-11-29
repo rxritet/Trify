@@ -18,10 +18,12 @@ service cloud.firestore {
     function hasValidPlannerShape() {
       let planner = request.resource.data.planner;
       return planner is map &&
-          planner.keys().hasOnly(['trips', 'favorites']) &&
+          planner.keys().hasOnly(['trips', 'favorites', 'customPlaces']) &&
           planner.keys().hasAll(['trips', 'favorites']) &&
           planner.trips is list && planner.trips.size() <= 100 &&
-          planner.favorites is list && planner.favorites.size() <= 200;
+          planner.favorites is list && planner.favorites.size() <= 200 &&
+          (!('customPlaces' in planner) ||
+            (planner.customPlaces is list && planner.customPlaces.size() <= 200));
     }
 
     function isValidPlannerState(userId) {

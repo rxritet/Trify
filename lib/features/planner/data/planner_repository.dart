@@ -10,10 +10,15 @@ abstract interface class PlannerStore {
 }
 
 class PlannerSnapshot {
-  const PlannerSnapshot({required this.trips, required this.favorites});
+  const PlannerSnapshot({
+    required this.trips,
+    required this.favorites,
+    this.customPlaces = const [],
+  });
 
   final List<Trip> trips;
   final Set<String> favorites;
+  final List<Place> customPlaces;
 }
 
 /// Persists the local planning state independently from the UI.
@@ -47,6 +52,10 @@ class PlannerRepository implements PlannerStore {
   static Map<String, Object?> snapshotToJson(PlannerSnapshot snapshot) => {
     'trips': snapshot.trips.map(_tripToJson).toList(growable: false),
     'favorites': snapshot.favorites.toList()..sort(),
+    if (snapshot.customPlaces.isNotEmpty)
+      'customPlaces': snapshot.customPlaces
+          .map(_placeToJson)
+          .toList(growable: false),
   };
 
   static PlannerSnapshot snapshotFromJson(Map<String, dynamic> value) {
@@ -57,7 +66,15 @@ class PlannerRepository implements PlannerStore {
     final favorites = (value['favorites'] as List<dynamic>? ?? const [])
         .whereType<String>()
         .toSet();
-    return PlannerSnapshot(trips: trips, favorites: favorites);
+    final customPlaces = (value['customPlaces'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(_placeFromJson)
+        .toList(growable: false);
+    return PlannerSnapshot(
+      trips: trips,
+      favorites: favorites,
+      customPlaces: customPlaces,
+    );
   }
 
   static Map<String, Object?> _tripToJson(Trip trip) => {
@@ -68,6 +85,7 @@ class PlannerRepository implements PlannerStore {
     'end': trip.end.toIso8601String(),
     'image': trip.image,
     'notes': trip.notes,
+    'summary': trip.summary,
     'visits': trip.visits.map(_visitToJson).toList(growable: false),
   };
 
@@ -79,6 +97,7 @@ class PlannerRepository implements PlannerStore {
     end: DateTime.parse(value['end'] as String),
     image: value['image'] as String,
     notes: value['notes'] as String? ?? '',
+    summary: value['summary'] as String? ?? '',
     visits: (value['visits'] as List<dynamic>? ?? const [])
         .whereType<Map<String, dynamic>>()
         .map(_visitFromJson)
@@ -88,16 +107,18 @@ class PlannerRepository implements PlannerStore {
   static Map<String, Object?> _visitToJson(Visit visit) => {
     'day': visit.day,
     'time': visit.time,
+    'note': visit.note,
     'place': _placeToJson(visit.place),
   };
 
   static Visit _visitFromJson(Map<String, dynamic> value) => Visit(
     day: value['day'] as int,
     time: value['time'] as String? ?? '10:00',
+    note: value['note'] as String? ?? '',
     place: _placeFromJson(value['place'] as Map<String, dynamic>),
   );
 
-  static Map<String, String> _placeToJson(Place place) => {
+  static Map<String, Object?> _placeToJson(Place place) => {
     'id': place.id,
     'name': place.name,
     'region': place.region,
@@ -105,6 +126,8 @@ class PlannerRepository implements PlannerStore {
     'image': place.image,
     'description': place.description,
     'duration': place.duration,
+    'latitude': place.latitude,
+    'longitude': place.longitude,
   };
 
   static Place _placeFromJson(Map<String, dynamic> value) => Place(
@@ -115,5 +138,7 @@ class PlannerRepository implements PlannerStore {
     image: value['image'] as String,
     description: value['description'] as String,
     duration: value['duration'] as String,
+    latitude: (value['latitude'] as num?)?.toDouble(),
+    longitude: (value['longitude'] as num?)?.toDouble(),
   );
 }

@@ -19,6 +19,8 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
   final destination = TextEditingController();
   DateTimeRange? dates;
   bool missingDates = false;
+  bool saving = false;
+  Trip? created;
   @override
   void dispose() {
     title.dispose();
@@ -44,16 +46,29 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
     }
   }
 
-  void save() {
+  Future<void> save() async {
+    if (saving) return;
     final valid = form.currentState!.validate();
     setState(() => missingDates = dates == null);
     if (!valid || dates == null) return;
-    final trip = PlannerScope.of(context).createTrip(
+    setState(() => saving = true);
+    final state = PlannerScope.of(context);
+    final trip = created ??= state.createTrip(
       title.text.trim(),
       destination.text.trim(),
       dates!.start,
       dates!.end,
     );
+    final saved = await state.confirmSaved();
+    if (!mounted) return;
+    setState(() => saving = false);
+    if (!saved) {
+      showMessage(
+        context,
+        'Не удалось сохранить поездку. Проверь свободное место и попробуй снова.',
+      );
+      return;
+    }
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(builder: (_) => TripScreen(trip: trip)),
     );
@@ -136,16 +151,10 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: save,
+                  onPressed: saving ? null : save,
                   icon: const Icon(Icons.north_east),
-                  label: const Text('Создать поездку'),
+                  label: Text(saving ? 'Сохраняем поездку…' : 'Создать поездку'),
                 ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'В демо поездка будет доступна до перезапуска приложения.',
-                style: TextStyle(fontSize: 12, color: context.colors.muted),
-                textAlign: TextAlign.center,
               ),
             ],
           ),

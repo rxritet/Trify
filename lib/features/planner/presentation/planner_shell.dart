@@ -10,7 +10,9 @@ import 'planner_state.dart';
 import 'screens/explore_screen.dart';
 import 'screens/trip_screen.dart';
 import 'screens/create_trip_screen.dart';
+import 'screens/create_place_screen.dart';
 import 'screens/place_screen.dart';
+import '../../auth/presentation/edit_profile_screen.dart';
 
 class PlannerShell extends StatefulWidget {
   const PlannerShell({super.key});
@@ -141,6 +143,25 @@ void openPlace(BuildContext context, Place place) => Navigator.of(context)
 void createTrip(BuildContext context) => Navigator.of(context)
     .push(MaterialPageRoute<void>(builder: (_) => const CreateTripScreen()));
 
+Future<void> createPlace(BuildContext context) async {
+  final state = PlannerScope.of(context);
+  final place = await Navigator.of(context).push<Place>(
+    MaterialPageRoute(
+      builder: (_) => const CreatePlaceScreen(saveLabel: 'Сохранить место'),
+    ),
+  );
+  if (place == null || !context.mounted) return;
+  state.addCustomPlace(place);
+  final saved = await state.confirmSaved();
+  if (!context.mounted) return;
+  showMessage(
+    context,
+    saved
+        ? 'Место сохранено. Его можно добавить в поездку.'
+        : 'Не удалось сохранить место. Попробуй ещё раз.',
+  );
+}
+
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
@@ -152,7 +173,7 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = PlannerScope.of(context);
-    final trip = state.trips.first;
+    final trip = state.trips.isEmpty ? null : state.trips.first;
     return PageBody(
       children: [
         Row(
@@ -175,15 +196,6 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                border: Border.all(color: context.colors.line),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Eyebrow('Демо'),
-            ),
-            const SizedBox(width: 10),
             const ThemeToggle(),
             IconButton(
               onPressed: onSaved,
@@ -240,12 +252,38 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(height: 12),
+        Material(
+          color: context.colors.surface,
+          borderRadius: BorderRadius.circular(16),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 17,
+              vertical: 5,
+            ),
+            leading: Icon(
+              Icons.add_location_alt_outlined,
+              color: context.colors.primary,
+            ),
+            title: const Text('Создать своё место'),
+            subtitle: const Text('Адрес или точка на карте'),
+            trailing: const Icon(Icons.north_east, size: 18),
+            onTap: () => createPlace(context),
+          ),
+        ),
         SectionHeading(
           'Ближайшая поездка',
           action: 'Все поездки',
           onAction: onTrips,
         ),
-        TripHero(trip: trip, onTap: () => openTrip(context, trip)),
+        if (trip == null)
+          const EmptyMessage(
+            title: 'Пока нет поездок',
+            message: 'Создай первую поездку и начни собирать свой маршрут.',
+            icon: Icons.route_outlined,
+          )
+        else
+          TripHero(trip: trip, onTap: () => openTrip(context, trip)),
         const SizedBox(height: 14),
         SizedBox(
           width: double.infinity,
@@ -433,6 +471,12 @@ class TripsScreen extends StatelessWidget {
           label: const Text('Новая поездка'),
         ),
         const SizedBox(height: 26),
+        if (trips.isEmpty)
+          const EmptyMessage(
+            title: 'Пока нет поездок',
+            message: 'Новая поездка появится здесь после сохранения.',
+            icon: Icons.route_outlined,
+          ),
         LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth >= 680
@@ -511,6 +555,25 @@ class ProfileScreen extends StatelessWidget {
           color: context.colors.surface,
           child: Column(
             children: [
+              if (user != null) ...[
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: const Text('Редактировать профиль'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    final auth = AuthScope.of(context);
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => AuthScope(
+                          controller: auth,
+                          child: const EditProfileScreen(),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1, indent: 20, endIndent: 20),
+              ],
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 20,
@@ -564,16 +627,6 @@ class ProfileScreen extends StatelessWidget {
               ],
             ],
           ),
-        ),
-        const SizedBox(height: 26),
-        EmptyMessage(
-          title: user?.firebaseUid == null
-              ? 'Твои данные — на этом устройстве'
-              : 'Твои данные синхронизируются',
-          message: user?.firebaseUid == null
-              ? 'Данные планировщика привязаны к этому аккаунту на устройстве. Поиск мест использует открытые данные Wikipedia.'
-              : 'Поездки, заметки и избранное привязаны к твоему Google-аккаунту и синхронизируются с Firestore.',
-          icon: Icons.auto_awesome_outlined,
         ),
       ],
     );

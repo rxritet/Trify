@@ -12,8 +12,13 @@ class PlaceScreen extends StatelessWidget {
 
   Future<void> addToTrip(BuildContext context) async {
     final state = PlannerScope.of(context);
+    if (state.trips.isEmpty) {
+      showMessage(context, 'Сначала создай поездку.');
+      return;
+    }
     Trip selected = state.trips.first;
     var day = 0;
+    TimeOfDay? visitTime;
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
@@ -82,6 +87,33 @@ class PlaceScreen extends StatelessWidget {
                     },
                   ),
                   const SizedBox(height: 24),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.schedule_outlined),
+                    title: Text(
+                      visitTime == null
+                          ? 'Время назначится автоматически'
+                          : 'Время: ${visitTime!.hour.toString().padLeft(2, '0')}:${visitTime!.minute.toString().padLeft(2, '0')}',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () async {
+                      final picked = await showTimePicker(
+                        context: context,
+                        initialTime:
+                            visitTime ?? const TimeOfDay(hour: 10, minute: 0),
+                        helpText: 'Время посещения',
+                        builder: (context, child) => MediaQuery(
+                          data: MediaQuery.of(context)
+                              .copyWith(alwaysUse24HourFormat: true),
+                          child: child!,
+                        ),
+                      );
+                      if (picked != null) {
+                        setSheetState(() => visitTime = picked);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(
@@ -97,10 +129,17 @@ class PlaceScreen extends StatelessWidget {
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    final added = state.addPlace(selected, place, day);
+    final time = visitTime == null
+        ? null
+        : '${visitTime!.hour.toString().padLeft(2, '0')}:${visitTime!.minute.toString().padLeft(2, '0')}';
+    final added = state.addPlace(selected, place, day, time: time);
+    final saved = added ? await state.confirmSaved() : true;
+    if (!context.mounted) return;
     showMessage(
       context,
-      added
+      !saved
+          ? 'Не удалось сохранить место в поездке.'
+          : added
           ? 'Добавлено: ${selected.title}, день ${day + 1}'
           : 'Это место уже есть в выбранном дне',
     );
