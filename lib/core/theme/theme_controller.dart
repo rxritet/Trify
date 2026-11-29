@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Appearance is independent of navigation and prototype travel data.
 class ThemeController extends ValueNotifier<ThemeMode> {
-  ThemeController([super.value = ThemeMode.dark]);
-  void toggle() =>
-      value = value == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+  ThemeController([super.value = ThemeMode.dark, this.preferences]);
+  final SharedPreferencesAsync? preferences;
+
+  void toggle() {
+    value = value == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    preferences?.setString('theme_mode', value.name);
+  }
 }
 
 class ThemeScope extends InheritedNotifier<ThemeController> {

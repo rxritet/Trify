@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 import '../../features/planner/domain/travel_models.dart';
 import '../../features/planner/presentation/planner_state.dart';
@@ -82,13 +83,16 @@ class TravelPhoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(radius),
-    child: (Uri.tryParse(path)?.hasScheme ?? false)
-        ? Image.network(
-            path,
+    child: path.isEmpty
+        ? _fallback(context)
+        : (Uri.tryParse(path)?.hasScheme ?? false)
+        ? CachedNetworkImage(
+            imageUrl: path,
             height: height,
             width: width,
             fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => _fallback(context),
+            placeholder: (_, _) => _fallback(context),
+            errorWidget: (_, _, _) => _fallback(context),
           )
         : Image.asset(
             path,

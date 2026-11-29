@@ -173,6 +173,8 @@ void main() {
       );
       await tester.tap(find.text('Чарынский каньон').last);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Добавить выбранные'));
+      await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(find.text('Чарынский каньон'), findsOneWidget);
