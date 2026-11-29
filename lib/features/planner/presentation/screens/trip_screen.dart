@@ -1,13 +1,22 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/theme_controller.dart';
 import '../../../../core/widgets/travel_widgets.dart';
 import '../../data/demo_data.dart';
+import '../../data/trip_photo_store.dart';
+import '../../../auth/presentation/auth_controller.dart';
 import '../../domain/travel_models.dart';
 import '../planner_shell.dart';
 import '../planner_state.dart';
+import '../places_controller.dart';
+import 'create_place_screen.dart';
 import 'notes_editor.dart';
+import 'trip_album_screen.dart';
+import 'trip_map_screen.dart';
+import 'trip_summary_screen.dart';
 
 class TripScreen extends StatefulWidget {
   const TripScreen({super.key, required this.trip});
@@ -19,53 +28,241 @@ class TripScreen extends StatefulWidget {
 class _TripScreenState extends State<TripScreen> {
   int day = 0;
   bool notesTab = false;
+  final _photos = TripPhotoStore();
+  Uint8List? _photo;
+  String? _photoOwner;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final owner = AuthScope.maybeOf(context)?.user?.plannerOwnerId ?? 'guest';
+    if (_photoOwner != owner) {
+      _photoOwner = owner;
+      _photo = null;
+      _loadPhoto(owner);
+    }
+  }
+
+  Future<void> _loadPhoto(String owner) async {
+    try {
+      final photos = await _photos.list(owner, widget.trip.id);
+      if (mounted && _photoOwner == owner) {
+        setState(() => _photo = photos.isEmpty ? null : photos.first.bytes);
+      }
+    } catch (_) {
+      if (mounted) showMessage(context, 'Не удалось открыть фото поездки.');
+    }
+  }
+
+  Future<void> _openAlbum() async {
+    final owner = _photoOwner ?? 'guest';
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TripAlbumScreen(
+          ownerId: owner,
+          tripId: widget.trip.id,
+          tripTitle: widget.trip.title,
+        ),
+      ),
+    );
+    if (mounted) _loadPhoto(owner);
+  }
+
+  Future<void> _editVisitNote(Visit visit) async {
+    final note = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => NotesEditor(
+        initialNotes: visit.note,
+        title: visit.place.name,
+        hint: 'Что запомнить об этом месте?',
+        saveLabel: 'Сохранить заметку',
+      ),
+    );
+    if (mounted && note != null) {
+      PlannerScope.of(context).saveVisitNote(widget.trip, visit, note);
+    }
+  }
+
+  Future<void> _editVisitTime(Visit visit) async {
+    final parts = visit.time.split(':');
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: int.tryParse(parts.first) ?? 10,
+        minute: parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0,
+      ),
+      helpText: 'Время посещения',
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final time =
+        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+    PlannerScope.of(context).saveVisitTime(widget.trip, visit, time);
+  }
 
   Future<void> addPlace() async {
-    final place = await showModalBottomSheet<Place>(
+    final available = <String, Place>{
+      for (final item in demoPlaces) item.id: item,
+      for (final item in PlannerScope.of(context).customPlaces) item.id: item,
+      for (final trip in PlannerScope.of(context).trips)
+        for (final visit in trip.visits) visit.place.id: visit.place,
+      for (final item in PlacesScope.of(context).places) item.id: item,
+    };
+    final selectedIds = <String>{};
+    TimeOfDay? firstVisitTime;
+    final existingIds = widget.trip.visits
+        .where((visit) => visit.day == day)
+        .map((visit) => visit.place.id)
+        .toSet();
+    final places = available.values.toList();
+    final chosen = await showModalBottomSheet<List<Place>>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 6, 22, 28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Добавить в день ${day + 1}',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 18),
-                for (final place in demoPlaces)
-                  ListTile(
-                    contentPadding: const EdgeInsets.symmetric(vertical: 5),
-                    leading: TravelPhoto(
-                      place.image,
-                      width: 56,
-                      height: 56,
-                      radius: 12,
-                    ),
-                    title: Text(place.name),
-                    subtitle: Text(place.region),
-                    trailing: Icon(
-                      Icons.add_circle_outline,
-                      color: context.colors.primary,
-                    ),
-                    onTap: () => Navigator.pop(context, place),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, updateSheet) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheetContext).height * .75,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 6, 22, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Добавить в день ${day + 1}',
+                    style: Theme.of(sheetContext).textTheme.titleLarge,
                   ),
-              ],
+                  ListTile(
+                    leading: const Icon(Icons.add_location_alt_outlined),
+                    title: const Text('Создать место'),
+                    subtitle: const Text('Выбрать на карте или найти адрес'),
+                    onTap: () => Navigator.pop(sheetContext, [
+                      const Place(
+                        id: '__create__',
+                        name: '',
+                        region: '',
+                        category: '',
+                        image: '',
+                        description: '',
+                        duration: '',
+                      ),
+                    ]),
+                  ),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: places.length,
+                      itemBuilder: (context, index) {
+                        final place = places[index];
+                        final exists = existingIds.contains(place.id);
+                        return CheckboxListTile(
+                          value: exists || selectedIds.contains(place.id),
+                          onChanged: exists
+                              ? null
+                              : (selected) => updateSheet(() {
+                                  if (selected == true) {
+                                    selectedIds.add(place.id);
+                                  } else {
+                                    selectedIds.remove(place.id);
+                                  }
+                                }),
+                          title: Text(place.name),
+                          subtitle: Text(
+                            exists ? 'Уже добавлено в этот день' : place.region,
+                          ),
+                          secondary: TravelPhoto(
+                            place.image,
+                            width: 48,
+                            height: 48,
+                            radius: 10,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.schedule_outlined),
+                    title: Text(
+                      firstVisitTime == null
+                          ? 'Время назначится автоматически'
+                          : 'Начать в ${firstVisitTime!.hour.toString().padLeft(2, '0')}:${firstVisitTime!.minute.toString().padLeft(2, '0')}',
+                    ),
+                    subtitle: const Text('Следующие места — через час'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () async {
+                      final picked = await showTimePicker(
+                        context: sheetContext,
+                        initialTime:
+                            firstVisitTime ??
+                            const TimeOfDay(hour: 10, minute: 0),
+                        helpText: 'Время первого места',
+                        builder: (context, child) => MediaQuery(
+                          data: MediaQuery.of(context)
+                              .copyWith(alwaysUse24HourFormat: true),
+                          child: child!,
+                        ),
+                      );
+                      if (picked != null) {
+                        updateSheet(() => firstVisitTime = picked);
+                      }
+                    },
+                  ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: selectedIds.isEmpty
+                          ? null
+                          : () => Navigator.pop(
+                              sheetContext,
+                              places
+                                  .where(
+                                    (place) => selectedIds.contains(place.id),
+                                  )
+                                  .toList(),
+                            ),
+                      child: const Text('Добавить выбранные'),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
-    if (!mounted || place == null) return;
-    final added = PlannerScope.of(context).addPlace(widget.trip, place, day);
+    if (!mounted || chosen == null || chosen.isEmpty) return;
+    if (chosen.first.id == '__create__') {
+      final created = await Navigator.of(context).push<Place>(
+        MaterialPageRoute(builder: (_) => const CreatePlaceScreen()),
+      );
+      if (!mounted || created == null) return;
+      PlannerScope.of(context).addCustomPlace(created);
+      chosen[0] = created;
+    }
+    if (!mounted) return;
+    final state = PlannerScope.of(context);
+    var added = 0;
+    for (var index = 0; index < chosen.length; index++) {
+      final time = firstVisitTime == null
+          ? null
+          : '${((firstVisitTime!.hour + index) % 24).toString().padLeft(2, '0')}:${firstVisitTime!.minute.toString().padLeft(2, '0')}';
+      if (state.addPlace(widget.trip, chosen[index], day, time: time)) added++;
+    }
+    final saved = await state.confirmSaved();
+    if (!mounted) return;
     showMessage(
       context,
-      added ? 'Место добавлено в план' : 'Это место уже есть в выбранном дне',
+      !saved
+          ? 'Не удалось сохранить изменения поездки.'
+          : added > 0
+          ? 'Добавлено мест: $added'
+          : 'Выбранные места уже есть в этом дне',
     );
   }
 
@@ -102,7 +299,14 @@ class _TripScreenState extends State<TripScreen> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  TravelPhoto(trip.image),
+                  if (_photo == null)
+                    TravelPhoto(trip.image)
+                  else
+                    Image.memory(
+                      _photo!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => TravelPhoto(trip.image),
+                    ),
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -138,6 +342,57 @@ class _TripScreenState extends State<TripScreen> {
             ],
           ),
           const SizedBox(height: 28),
+          Material(
+            color: context.colors.surface,
+            borderRadius: BorderRadius.circular(20),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(
+                    Icons.map_outlined,
+                    color: context.colors.primary,
+                  ),
+                  title: const Text('Карта маршрута'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          TripMapScreen(trip: trip, initialDay: day),
+                    ),
+                  ),
+                ),
+                Divider(height: 1, color: context.colors.line),
+                ListTile(
+                  leading: Icon(
+                    Icons.photo_library_outlined,
+                    color: context.colors.primary,
+                  ),
+                  title: const Text('Фотоальбом поездки'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _openAlbum,
+                ),
+                Divider(height: 1, color: context.colors.line),
+                ListTile(
+                  leading: Icon(
+                    Icons.auto_awesome_outlined,
+                    color: context.colors.primary,
+                  ),
+                  title: const Text('Итоги путешествия'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => TripSummaryScreen(
+                        trip: trip,
+                        ownerId: _photoOwner ?? 'guest',
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
           SegmentedButton<bool>(
             segments: const [
               ButtonSegment(
@@ -255,12 +510,15 @@ class _TripScreenState extends State<TripScreen> {
                       child: Column(
                         children: [
                           const SizedBox(height: 16),
-                          Text(
-                            visit.time,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: context.colors.primary,
-                              fontWeight: FontWeight.w700,
+                          InkWell(
+                            onTap: () => _editVisitTime(visit),
+                            child: Text(
+                              visit.time,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: context.colors.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -326,6 +584,28 @@ class _TripScreenState extends State<TripScreen> {
                                       ),
                                     ),
                                     IconButton(
+                                      tooltip: 'Изменить время посещения',
+                                      onPressed: () => _editVisitTime(visit),
+                                      icon: Icon(
+                                        Icons.schedule_outlined,
+                                        size: 20,
+                                        color: context.colors.muted,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: visit.note.isEmpty
+                                          ? 'Добавить заметку к месту'
+                                          : 'Изменить заметку к месту',
+                                      onPressed: () => _editVisitNote(visit),
+                                      icon: Icon(
+                                        visit.note.isEmpty
+                                            ? Icons.note_add_outlined
+                                            : Icons.sticky_note_2_outlined,
+                                        size: 20,
+                                        color: context.colors.muted,
+                                      ),
+                                    ),
+                                    IconButton(
                                       tooltip: 'Удалить из плана',
                                       onPressed: () =>
                                           state.removeVisit(trip, visit),
@@ -338,6 +618,23 @@ class _TripScreenState extends State<TripScreen> {
                                   ],
                                 ),
                               ),
+                              if (visit.note.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    0,
+                                    16,
+                                    14,
+                                  ),
+                                  child: Text(
+                                    visit.note,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall,
+                                  ),
+                                ),
                             ],
                           ),
                         ),
