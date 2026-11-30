@@ -13,6 +13,9 @@ val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
+fun signingValue(property: String, environment: String): String? =
+    System.getenv(environment)?.takeIf { it.isNotBlank() }
+        ?: keystoreProperties.getProperty(property)?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.student.tripplanner.trip_planner"
@@ -41,22 +44,17 @@ android {
 
     signingConfigs {
         create("release") {
-            keyAlias = keystoreProperties.getProperty("keyAlias")
-            keyPassword = keystoreProperties.getProperty("keyPassword")
-            storeFile = keystoreProperties.getProperty("storeFile")?.let(::file)
-            storePassword = keystoreProperties.getProperty("storePassword")
+            keyAlias = signingValue("keyAlias", "TRIFY_KEY_ALIAS")
+            keyPassword = signingValue("keyPassword", "TRIFY_KEY_PASSWORD")
+            storeFile = signingValue("storeFile", "TRIFY_KEYSTORE_PATH")?.let(::file)
+            storePassword = signingValue("storePassword", "TRIFY_STORE_PASSWORD")
         }
     }
 
     buildTypes {
         release {
-            // A locally supplied upload key is used for distributable builds.
-            // The fallback keeps development release runs available until it exists.
-            signingConfig = if (keystorePropertiesFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            // Missing release credentials must never silently produce a debug-signed APK.
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
