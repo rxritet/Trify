@@ -65,6 +65,24 @@ jobs:
           umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$TRIFY_KEYSTORE_PATH"
           unset KEYSTORE_BASE64
+          keytool -list -v -keystore "$TRIFY_KEYSTORE_PATH" \
+            -storepass:env TRIFY_STORE_PASSWORD -alias "$TRIFY_KEY_ALIAS" > "$RUNNER_TEMP/trify-key-info.txt"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          expected = os.environ['EXPECTED_SHA256'].replace(':', '').strip().lower()
+          if not re.fullmatch(r'[0-9a-f]{64}', expected):
+              raise SystemExit('ANDROID_SIGNING_CERT_SHA256 должен содержать 64 шестнадцатеричных символа, без префикса SHA256:.')
+          info = (Path(os.environ['RUNNER_TEMP']) / 'trify-key-info.txt').read_text()
+          matches = re.findall(r'^\s*SHA256:\s*([0-9a-fA-F:]+)\s*$', info, re.M)
+          if len(matches) != 1:
+              raise SystemExit('Не удалось однозначно прочитать SHA-256 сертификата из keystore.')
+          actual = matches[0].replace(':', '').lower()
+          print(f'SHA-256 сертификата keystore: {actual}')
+          print(f'Ожидаемый SHA-256 из Variables: {expected}')
+          if actual != expected:
+              raise SystemExit('Сертификат keystore отличается от ANDROID_SIGNING_CERT_SHA256.')
+          PY
           flutter build apk --release
           APK=build/app/outputs/flutter-apk/app-release.apk
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
@@ -76,8 +94,12 @@ jobs:
           output = (Path(os.environ['RUNNER_TEMP']) / 'trify-signature.txt').read_text()
           fingerprints = re.findall(r'Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]+)', output)
           expected = os.environ['EXPECTED_SHA256'].replace(':', '').strip().lower()
-          if not re.fullmatch(r'[0-9a-f]{64}', expected) or len(fingerprints) != 1 or fingerprints[0].lower() != expected:
-              raise SystemExit('Сертификат APK не совпадает с ANDROID_SIGNING_CERT_SHA256.')
+          if len(fingerprints) != 1:
+              raise SystemExit(f'Не удалось определить единственный сертификат APK: найдено {len(fingerprints)}.')
+          actual = fingerprints[0].lower()
+          print(f'SHA-256 сертификата APK: {actual}')
+          if actual != expected:
+              raise SystemExit('Сертификат APK отличается от ANDROID_SIGNING_CERT_SHA256.')
           print('Подпись APK проверена.')
           PY
           cp "$APK" "build/app/outputs/flutter-apk/Trify-${TRIFY_VERSION}.apk"
