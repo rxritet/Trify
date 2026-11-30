@@ -19,6 +19,37 @@ class MemoryPlannerStore implements PlannerStore {
 }
 
 void main() {
+  test('reopened planner allows adding trips, places and visits', () async {
+    final store = MemoryPlannerStore();
+    final first = await PlannerState.open(store: store);
+    final trip = first.createTrip(
+      'Первая',
+      'Астана',
+      DateTime(2026, 12, 1),
+      DateTime(2026, 12, 2),
+    );
+    first.addPlace(trip, demoPlaces.first, 0);
+    expect(await first.confirmSaved(), isTrue);
+    final reopened = await PlannerState.open(store: store);
+    addTearDown(first.dispose);
+    addTearDown(reopened.dispose);
+    reopened.createTrip(
+      'Вторая',
+      'Алматы',
+      DateTime(2026, 12, 3),
+      DateTime(2026, 12, 3),
+    );
+    reopened.addCustomPlace(demoPlaces[1]);
+    expect(reopened.addPlace(reopened.trips.first, demoPlaces[1], 0), isTrue);
+    expect(reopened.addPlace(reopened.trips.first, demoPlaces[2], 1), isTrue);
+    expect(await reopened.confirmSaved(), isTrue);
+    final restored = await PlannerState.open(store: store);
+    addTearDown(restored.dispose);
+    expect(restored.trips.length, 2);
+    expect(restored.customPlaces.length, 1);
+    expect(restored.trips.first.visits.length, 3);
+  });
+
   test('a new account starts without sample trips or favorites', () async {
     final state = await PlannerState.open(store: MemoryPlannerStore());
     addTearDown(state.dispose);

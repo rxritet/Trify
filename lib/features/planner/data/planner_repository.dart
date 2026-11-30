@@ -62,14 +62,14 @@ class PlannerRepository implements PlannerStore {
     final trips = (value['trips'] as List<dynamic>? ?? const [])
         .whereType<Map<String, dynamic>>()
         .map(_tripFromJson)
-        .toList(growable: false);
+        .toList();
     final favorites = (value['favorites'] as List<dynamic>? ?? const [])
         .whereType<String>()
         .toSet();
     final customPlaces = (value['customPlaces'] as List<dynamic>? ?? const [])
         .whereType<Map<String, dynamic>>()
         .map(_placeFromJson)
-        .toList(growable: false);
+        .toList();
     return PlannerSnapshot(
       trips: trips,
       favorites: favorites,
@@ -101,7 +101,7 @@ class PlannerRepository implements PlannerStore {
     visits: (value['visits'] as List<dynamic>? ?? const [])
         .whereType<Map<String, dynamic>>()
         .map(_visitFromJson)
-        .toList(growable: false),
+        .toList(),
   );
 
   static Map<String, Object?> _visitToJson(Visit visit) => {

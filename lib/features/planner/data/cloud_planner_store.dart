@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,6 +27,7 @@ class CloudPlannerStore implements PlannerStore {
   final DocumentReference<Map<String, dynamic>> _document;
   final SharedPreferencesAsync _preferences;
   String get _pendingKey => 'trify_cloud_pending_$ownerId';
+  Future<void> _syncQueue = Future.value();
 
   @override
   Future<PlannerSnapshot?> load() async {
@@ -61,13 +63,26 @@ class CloudPlannerStore implements PlannerStore {
   Future<void> save(PlannerSnapshot snapshot) async {
     await _preferences.setBool(_pendingKey, true);
     await localStore.save(snapshot);
+    _syncQueue = _syncQueue.then((_) => _syncLatest());
+  }
+
+  Future<void> _syncLatest() async {
     try {
+      final snapshot = await localStore.load();
+      if (snapshot == null) return;
       await _writeRemote(snapshot);
-      await _preferences.remove(_pendingKey);
+      final latest = await localStore.load();
+      if (latest != null &&
+          jsonEncode(PlannerRepository.snapshotToJson(latest)) ==
+              jsonEncode(PlannerRepository.snapshotToJson(snapshot))) {
+        await _preferences.remove(_pendingKey);
+      }
     } on FirebaseException {
       // The local copy remains the offline fallback; the next change retries.
     } on TimeoutException {
       // The local copy remains available while the network is unreachable.
+    } catch (_) {
+      // Keep the pending marker for a later retry.
     }
   }
 
