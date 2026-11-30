@@ -65,7 +65,7 @@ jobs:
           umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$TRIFY_KEYSTORE_PATH"
           unset KEYSTORE_BASE64
-          flutter build apk --release --no-pub
+          flutter build apk --release
           APK=build/app/outputs/flutter-apk/app-release.apk
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           test -n "$APKSIGNER"
