@@ -53,13 +53,14 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
     if (!valid || dates == null) return;
     setState(() => saving = true);
     final state = PlannerScope.of(context);
+    final retry = created != null;
     final trip = created ??= state.createTrip(
       title.text.trim(),
       destination.text.trim(),
       dates!.start,
       dates!.end,
     );
-    final saved = await state.confirmSaved();
+    final saved = await state.confirmSaved(retry: retry);
     if (!mounted) return;
     setState(() => saving = false);
     if (!saved) {
@@ -153,7 +154,9 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
                 child: FilledButton.icon(
                   onPressed: saving ? null : save,
                   icon: const Icon(Icons.north_east),
-                  label: Text(saving ? 'Сохраняем поездку…' : 'Создать поездку'),
+                  label: Text(
+                    saving ? 'Сохраняем поездку…' : 'Создать поездку',
+                  ),
                 ),
               ),
             ],

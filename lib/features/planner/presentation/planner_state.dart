@@ -161,7 +161,8 @@ class PlannerState extends ChangeNotifier {
 
   Future<void> flush() => _pendingSave;
 
-  Future<bool> confirmSaved() async {
+  Future<bool> confirmSaved({bool retry = false}) async {
+    if (retry) _save();
     await _pendingSave;
     return _saveError == null;
   }
